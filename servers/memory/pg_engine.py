@@ -154,9 +154,9 @@ async def store(entry: MemoryEntry) -> str:
                 entry.source,
                 entry.project,
                 embedding,
-                entry.created_at or now,
+                entry.created_at.isoformat() if entry.created_at else now,
                 now,
-                entry.expires_at,
+                entry.expires_at.isoformat() if entry.expires_at else None,
             ),
         )
         await conn.commit()
@@ -216,7 +216,7 @@ async def recall(
             params: list[Any]
             if query_embedding:
                 sql = """
-                    SELECT *, embedding <-> %s AS vector_distance
+                    SELECT *, embedding <-> %s::vector AS vector_distance
                     FROM memories
                     WHERE namespace = %s
                 """
@@ -230,8 +230,7 @@ async def recall(
                 if min_importance > 1:
                     sql += " AND importance >= %s"
                     params.append(min_importance)
-
-                sql += " ORDER BY embedding <-> %s LIMIT %s"
+                sql += " ORDER BY embedding <-> %s::vector LIMIT %s"
                 params.extend([query_embedding, limit])
 
                 await cur.execute(sql, params)

@@ -34,6 +34,7 @@ def _isolate_environment() -> Generator[None, None, None]:
     os.environ["MEMORY_DB_PATH"] = str(Path(_TMPDIR) / "memory_v2.db")
     os.environ["KNOWLEDGE_DB_PATH"] = str(Path(_TMPDIR) / "knowledge_v2.db")
     os.environ["HINDSIGHT_DB_PATH"] = str(Path(_TMPDIR) / "hindsight.db")
+    os.environ["HINDSIGHT_DB_PATH"] = str(Path(_TMPDIR) / "hindsight.db")
     # Restrict filesystem tests to the temp dir. pydantic-settings expects
     # complex types (list) to be JSON-encoded in the environment.
     os.environ["ALLOWED_DIRECTORIES"] = json.dumps([_TMPDIR])
@@ -44,7 +45,17 @@ def _isolate_environment() -> Generator[None, None, None]:
     import importlib
 
     _config = importlib.import_module("shared.config")
-    _config._settings = None  # type: ignore[attr-defined]
+    _config._settings = None
+
+    # PostgreSQL: pastikan extension pgvector ada (uji PG). Tanpa DB_URL -> dilewati.
+    if os.environ.get("DB_URL"):
+        try:
+            import psycopg
+
+            with psycopg.connect(os.environ["DB_URL"], autocommit=True) as pgconn:
+                pgconn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        except Exception:  # noqa: BLE001, S110
+            pass
     yield
 
 
@@ -54,13 +65,23 @@ def _isolate_environment() -> Generator[None, None, None]:
 
 
 def _get_engine_modules() -> list:
-    """Return the SQLite engine modules that hold a module-level ``_db``."""
-    from servers.knowledge import engine as knowledge_engine
-    from servers.memory import engine as memory_engine
-    from servers.memory import hindsight_engine
-    from servers.skills import engine as skills_engine
+    """Return engine modules (SQLite + PostgreSQL) yang mungkin memiliki ``_db``."""
+    import importlib
 
-    return [memory_engine, knowledge_engine, skills_engine, hindsight_engine]
+    mods: list = []
+    for pkg, sub in (
+        ("memory", "engine"),
+        ("memory", "pg_engine"),
+        ("knowledge", "engine"),
+        ("knowledge", "pg_engine"),
+        ("skills", "engine"),
+        ("skills", "pg_engine"),
+    ):
+        try:
+            mods.append(importlib.import_module(f"servers.{pkg}.{sub}"))
+        except Exception:  # noqa: BLE001, S110
+            pass
+    return mods
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +137,21 @@ def _reset_engine_state() -> Generator[None, None, None]:
     for mod in _get_engine_modules():
         if hasattr(mod, "_db"):
             mod._db = None  # type: ignore[attr-defined]
+
+    # PostgreSQL: bersihkan tabel agar tiap test terisolasi (bila DB_URL tersedia).
+    db_url = os.environ.get("DB_URL")
+    if db_url:
+        try:
+            import psycopg
+
+            with psycopg.connect(db_url, autocommit=True) as pgconn:
+                for tbl in ("memories", "knowledge_chunks", "skills"):
+                    try:
+                        pgconn.execute(f"TRUNCATE TABLE {tbl} RESTART IDENTITY CASCADE")
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+        except Exception:  # noqa: BLE001, S110
+            pass
     yield
     for mod in _get_engine_modules():
         if hasattr(mod, "_db"):

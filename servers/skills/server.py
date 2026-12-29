@@ -16,6 +16,7 @@ from shared.cli_bridge import register_cli_bridge
 from shared.config import get_settings
 from shared.logging import configure_logging
 from shared.models import Skill
+from shared.security import SafePath, UnsafePathError
 
 configure_logging()
 
@@ -132,7 +133,11 @@ async def skill_delete(name: str, namespace: str = "global") -> dict:
 async def skill_load_registry(registry_dir: str | None = None) -> dict:
     """Bulk-load skills from ``skills/`` (SKILL.md folders + YAML/JSON registry files)."""
     settings = get_settings()
-    path = Path(registry_dir) if registry_dir else settings.mcp_root / "skills"
+    path = Path(registry_dir) if registry_dir else settings.mcp_root / "skills" / "registry"
+    try:
+        path = SafePath(path).path
+    except UnsafePathError as exc:
+        return {"status": "error", "error": str(exc)}
     skills = loader.load_skills_from_disk(path)
     registered = 0
     for skill in skills:
