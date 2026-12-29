@@ -19,11 +19,52 @@ Daftar tugas & status implementasi `MCP Aseps`. Perbarui checklist ini seiring p
 
 ## servers/core
 
-- [x] filesystem (sandbox ke allowed dirs)
-- [x] shell (whitelist command)
-- [x] system (info & env aman)
-- [x] web (fetch + status check)
-- [x] security (validate, sanitize, audit_log, hash)
+> ⚠️ Implementasi Python diarsipkan ke `archive/servers/core/`; core kini dijalankan
+> oleh Rust (`rust/mcp-core`, binary `bin/mcp-core-rs`). Lihat bagian di bawah.
+
+- [x] filesystem (sandbox ke allowed dirs) — diarsipkan
+- [x] shell (whitelist command) — diarsipkan
+- [x] system (info & env aman) — diarsipkan
+- [x] web (fetch + status check) — diarsipkan
+- [x] security (validate, sanitize, audit_log, hash) — diarsipkan
+
+## servers/core — Rust (RMCP)
+
+- [x] Crate `rust/mcp-core` (15 tool), `cargo check`/`clippy -D warnings`/`fmt`/`test` hijau (20 test)
+- [x] Transport stdio + Streamable HTTP (`--transport http`), smoke-test lulus
+- [x] Paritas `tools/list` (nama/param/required/tipe/default) via contract test
+- [x] Binary release di `bin/mcp-core-rs`; Makefile `build-rust`/`install-rust`
+- [x] CI job `rust` + upload artifact
+- [x] Cutover config editor (`aseps-core` → binary Rust) + `start-all.sh`
+- [x] Arsip Python core + test + entrypoint (#14)
+- [ ] Checklist pasca-migrasi:
+  - [ ] Jalankan full `pytest` sampai hijau (koleksi 132 test OK; full run menggantung di test jaringan)
+  - [ ] Uji end-to-end di editor asli (Claude Desktop / Cline / Cursor)
+  - [ ] Ukur metrik sukses (RSS / startup Python vs Rust)
+  - [x] Putuskan nasib binary yatim `bin/rust-mcp-filesystem` (tanpa source) — dipensiunkan (dihapus) di Phase 4; digantikan `bin/rust-fs-mcp --toolset compat`
+  - [x] Resolve placeholder `rust_fs_binary` di `shared/config.py` — diarahkan ke `/home/aseps/MCP/bin/rust-fs-mcp`
+  - [ ] Refresh artefak generated: `make install` (egg-info + `.venv/bin/mcp-core-server` stale)
+  - [ ] (Opsional) rapatkan skema 1:1, encoding penuh, `get_system_info` lintas platform
+
+## servers/octofs (AI Coding Agent)
+
+- [x] Engine sandboxed: tree, read, write, edit, patch (unified diff), search, find, git read-only
+- [x] MCP server 8 tool (`servers/octofs/server.py`, port SSE 8010) + entry point `mcp-octofs-server` — cutover ke Rust `bin/rust-fs-mcp` (Phase 3); Python tetap sebagai rollback
+- [x] Unit test (`tests/servers/octofs/test_octofs.py`)
+- [x] Registrasi config editor (`config/*.json`, `scripts/start-all.sh`) + dokumentasi `OCTOFS.md`
+- [x] Skill seed (`skills/octofs_coding_agent/SKILL.md` + `skills/registry/octofs_coding_agent.yaml`)
+- [x] Integrasi Orchestrator: endpoint MCP `octofs` di MAF (`servers/orchestrator/main.py`) + wrapper smolagents di workflow fullstack
+- [x] Retain pengalaman edit/patch ke Hindsight (Lapisan 4) + auto-reflect kegagalan menjadi advice
+- [ ] Uji end-to-end di editor asli (Claude Desktop / Cline / Cursor)
+
+## rust-fs-mcp (banyak tool FS dalam satu binary)
+
+- [x] Phase 0: probe `tools/list` upstream (24 tool), komposisi `#[tool_router]` RMCP, baseline metrik
+- [x] Phase 1: crate `rust/fs-mcp` — toolset `octofs` 8 tool, sandbox/audit paritas, 47 unit test, smoke stdio
+- [x] Phase 2: toolset `core` 9 tool + `all` 17 tool (default), contract test vs `mcp-core-rs` (schema 6/6, behavior 22/22)
+- [x] Phase 3: Streamable HTTP (`/mcp`, `/mcp/octofs`, `/mcp/core`), contract octofs vs golden Python (35/35), binary `bin/rust-fs-mcp`, cutover config editor + Zed + `start-all.sh` + endpoint orchestrator `/mcp`, Makefile `build-fs-mcp`/`install-fs-mcp`, CI matrix `rust`
+- [x] Phase 4: toolset `compat` 24 tool (skema = upstream, contract test), pensiun `bin/rust-mcp-filesystem` + `rust_fs_binary` → `bin/rust-fs-mcp`, hook Hindsight HTTP (`POST /hindsight/experience` di memory server; env `FS_MCP_HINDSIGHT_URL` di Rust), 69 unit test, smoke hook, docs
+- [ ] Phase 4 (ditunda, opsional): ekstraksi crate `rust/common` (config/sandbox/audit masih duplikat kecil antara `mcp-core` & `fs-mcp`); arsip `servers/octofs/server.py` (dipertahankan sebagai rollback + dipakai test Python)
 
 ## servers/memory
 
@@ -31,6 +72,8 @@ Daftar tugas & status implementasi `MCP Aseps`. Perbarui checklist ini seiring p
 - [x] semantic search (`memory_vec`) + fallback FTS5
 - [x] unit test engine (`tests/servers/memory/test_engine.py`)
 - [x] hindsight agent memory (`hindsight_engine.py` & tools)
+- [x] Integrasi Hindsight untuk Octofs edit/patch (retain experience + auto-reflect kegagalan jadi advice)
+- [x] Schema `hindsight_vec` mengikuti `OLLAMA_EMBEDDING_DIMENSION` + migrasi/backfill otomatis
 
 ## servers/knowledge
 
@@ -41,6 +84,7 @@ Daftar tugas & status implementasi `MCP Aseps`. Perbarui checklist ini seiring p
 ## servers/skills
 
 - [x] register / recall / list / load / update / delete + loader registry
+- [x] loader mendukung HF `SKILL.md` (frontmatter YAML + body) dan `skill_load_registry()` default memindai `skills/` (SKILL.md + registry YAML/JSON, dedupe)
 - [x] unit test (`tests/servers/skills/test_skills.py`)
 
 ## servers/bridge
@@ -125,3 +169,15 @@ Daftar tugas & status implementasi `MCP Aseps`. Perbarui checklist ini seiring p
 - [x] Modifikasi Workflow State untuk *Broadcasting* (SSE / Redis / REST).
 - [x] Konstruksi Antarmuka Dasbor Web Ringan (Status Agen, Telemetri, Token).
 - [x] Integrasi Komponen Tombol Visual Persetujuan (HITL Web UI).
+
+## Task 11 (Office Agentic Pipeline — DOCX/XLSX/PPTX)
+
+- [ ] CP0: PRD disetujui + spike stack (OfficeCLI vs excel-mcp vs office-mcp) + pasang LibreOffice/pandoc/poppler
+- [ ] CP1: Infra konversi & render (markitdown, render→PNG/PDF, recalc xlsx, validate) + unit test
+- [ ] CP2: MCP server office terdaftar (config + start-all.sh), round-trip 3 format, sandbox & audit aktif
+- [ ] CP3: Skills `skills/docx`, `skills/xlsx`, `skills/pptx` (SKILL.md) terdaftar & terpanggil `skill_recall`
+- [ ] CP4: Pipeline kualitas otomatis (validate + render setelah tiap tulis, retry max 2, eskalasi HITL)
+- [ ] CP5: Integrasi harvester (Office → markitdown → RAG) & workflow MAF e2e
+- [ ] CP6: UAT fidelity + test hijau + `ruff` bersih + audit lisensi lulus
+
+Detail: `tasks/prd_office_agentic.md` (PRD) · `tasks/11_implement_office_agentic_pipeline.md` (rencana) · `tasks/PROGRESS.md` (checkpoint tracker).

@@ -40,6 +40,7 @@ CREATE INDEX IF NOT EXISTS idx_skills_namespace  ON skills(namespace);
 CREATE INDEX IF NOT EXISTS idx_skills_category  ON skills(category);
 CREATE INDEX IF NOT EXISTS idx_skills_name      ON skills(name);
 CREATE INDEX IF NOT EXISTS idx_skills_fts       ON skills USING GIN(fts_vector);
+CREATE INDEX IF NOT EXISTS idx_skills_embedding ON skills USING hnsw (embedding vector_l2_ops);
 """
 
 async def ensure_skills_tables() -> None:
@@ -285,7 +286,7 @@ async def update(name: str, namespace: str, updates: dict[str, Any]) -> bool:
     if not filtered:
         return False
 
-    if "script_path" in filtered and filtered["script_path"]:
+    if filtered.get("script_path"):
         filtered["script_path"] = str(filtered["script_path"])
     for jfield in ("metadata", "schema", "triggers"):
         if jfield in filtered and not isinstance(filtered[jfield], str):

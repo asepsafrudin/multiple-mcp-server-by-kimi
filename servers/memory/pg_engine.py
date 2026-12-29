@@ -47,7 +47,9 @@ CREATE INDEX IF NOT EXISTS idx_memories_importance ON memories(importance DESC);
 CREATE INDEX IF NOT EXISTS idx_memories_created    ON memories(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_memories_expires    ON memories(expires_at);
 CREATE INDEX IF NOT EXISTS idx_memories_fts        ON memories USING GIN(fts_vector);
+CREATE INDEX IF NOT EXISTS idx_memories_embedding  ON memories USING hnsw (embedding vector_l2_ops);
 """
+
 
 async def ensure_memories_table() -> None:
     async with get_db_connection() as conn:
@@ -56,12 +58,27 @@ async def ensure_memories_table() -> None:
             if stmt:
                 try:
                     await conn.execute(stmt)
-                except Exception as exc:
-                    logger.warning("ensure_table_statement_failed", statement=stmt[:60], error=str(exc))
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "ensure_table_statement_failed", statement=stmt[:60], error=str(exc)
+                    )
         await conn.commit()
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _parse_datetime(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
 
 def _row_to_entry(row: dict) -> MemoryEntry:
     tags_raw = row["tags"]
@@ -72,7 +89,8 @@ def _row_to_entry(row: dict) -> MemoryEntry:
             tags = []
     else:
         tags = tags_raw or []
-        
+
+    now = datetime.now(UTC)
     return MemoryEntry(
         id=str(row["id"]),
         namespace=str(row["namespace"]),
@@ -89,16 +107,18 @@ def _row_to_entry(row: dict) -> MemoryEntry:
         is_archived=bool(row["is_archived"]),
         source=str(row["source"]) if row.get("source") else None,
         project=str(row["project"]) if row.get("project") else None,
-        created_at=str(row["created_at"]),
-        updated_at=str(row["updated_at"]),
-        expires_at=str(row["expires_at"]) if row.get("expires_at") else None,
+        created_at=_parse_datetime(row.get("created_at")) or now,
+        updated_at=_parse_datetime(row.get("updated_at")) or now,
+        expires_at=_parse_datetime(row.get("expires_at")),
     )
+
 
 def _text_to_embed(entry: MemoryEntry) -> str:
     text = f"{entry.category} | {entry.summary or entry.content}"
     if entry.tags:
         text += f" | Tags: {', '.join(entry.tags)}"
     return text
+
 
 async def store(entry: MemoryEntry) -> str:
     await ensure_memories_table()
@@ -142,10 +162,12 @@ async def store(entry: MemoryEntry) -> str:
         await conn.commit()
     return entry.id
 
+
 async def get_by_id(memory_id: str, namespace: str) -> MemoryEntry | None:
     await ensure_memories_table()
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
@@ -166,6 +188,7 @@ async def get_by_id(memory_id: str, namespace: str) -> MemoryEntry | None:
         await conn.commit()
         return _row_to_entry(row)
 
+
 async def recall(
     query: str,
     namespace: str,
@@ -179,18 +202,19 @@ async def recall(
 
     try:
         query_embedding = await get_embedding(query)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("embedding_failed", error=str(exc))
         query_embedding = None
 
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         results = []
         ids = []
 
         async with conn.cursor(row_factory=dict_row) as cur:
+            params: list[Any]
             if query_embedding:
-                k_search = max(50, limit * 5)
                 sql = """
                     SELECT *, embedding <-> %s AS vector_distance
                     FROM memories
@@ -206,7 +230,7 @@ async def recall(
                 if min_importance > 1:
                     sql += " AND importance >= %s"
                     params.append(min_importance)
-                
+
                 sql += " ORDER BY embedding <-> %s LIMIT %s"
                 params.extend([query_embedding, limit])
 
@@ -254,6 +278,7 @@ async def recall(
         await conn.commit()
         return results
 
+
 async def search_by_filters(
     namespace: str,
     tags: list[str] | None = None,
@@ -288,10 +313,12 @@ async def search_by_filters(
 
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(sql, params)
             rows = await cur.fetchall()
             return [_row_to_entry(r) for r in rows]
+
 
 async def update(memory_id: str, namespace: str, updates: dict[str, Any]) -> bool:
     await ensure_memories_table()
@@ -324,6 +351,7 @@ async def update(memory_id: str, namespace: str, updates: dict[str, Any]) -> boo
 
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 f"UPDATE memories SET {set_clause} WHERE id = %s AND namespace = %s RETURNING id",
@@ -341,24 +369,36 @@ async def update(memory_id: str, namespace: str, updates: dict[str, Any]) -> boo
                 )
                 data = await cur.fetchone()
                 if data:
-                    tags = json.loads(data["tags"]) if isinstance(data["tags"], str) else (data["tags"] or [])
+                    tags = (
+                        json.loads(data["tags"])
+                        if isinstance(data["tags"], str)
+                        else (data["tags"] or [])
+                    )
                     text = f"{data['category']} | {data['summary'] or data['content']}"
                     if tags:
                         text += f" | Tags: {', '.join(tags)}"
                     emb = await get_embedding(text)
-                    await cur.execute("UPDATE memories SET embedding = %s WHERE id = %s", (emb, memory_id))
+                    await cur.execute(
+                        "UPDATE memories SET embedding = %s WHERE id = %s", (emb, memory_id)
+                    )
         await conn.commit()
     return True
+
 
 async def delete(memory_id: str, namespace: str) -> bool:
     await ensure_memories_table()
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute("DELETE FROM memories WHERE id = %s AND namespace = %s RETURNING id", (memory_id, namespace))
+            await cur.execute(
+                "DELETE FROM memories WHERE id = %s AND namespace = %s RETURNING id",
+                (memory_id, namespace),
+            )
             deleted = await cur.fetchone()
         await conn.commit()
     return bool(deleted)
+
 
 async def quantize(memory_id: str, namespace: str, level: str) -> bool:
     entry = await get_by_id(memory_id, namespace)
@@ -392,11 +432,13 @@ async def quantize(memory_id: str, namespace: str, level: str) -> bool:
 
     return False
 
+
 async def cleanup_expired() -> int:
     await ensure_memories_table()
     now = _now()
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 "DELETE FROM memories WHERE expires_at IS NOT NULL AND expires_at < %s RETURNING id",
@@ -406,13 +448,17 @@ async def cleanup_expired() -> int:
         await conn.commit()
         return len(rows)
 
+
 async def get_stats(namespace: str | None = None) -> dict[str, Any]:
     await ensure_memories_table()
     async with get_db_connection() as conn:
         from psycopg.rows import dict_row
+
         async with conn.cursor(row_factory=dict_row) as cur:
             if namespace:
-                await cur.execute("SELECT COUNT(*) AS c FROM memories WHERE namespace = %s", (namespace,))
+                await cur.execute(
+                    "SELECT COUNT(*) AS c FROM memories WHERE namespace = %s", (namespace,)
+                )
                 total = (await cur.fetchone())["c"]
                 await cur.execute(
                     "SELECT category, COUNT(*) AS c FROM memories WHERE namespace = %s GROUP BY category",

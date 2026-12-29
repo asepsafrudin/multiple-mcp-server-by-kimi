@@ -32,6 +32,24 @@ MCP Memory Server menyediakan **long-term memory (LTM)** untuk agent: menyimpan 
 - **Ollama** `nomic-embed-text` untuk embedding 768-dimensi
 - **Redis** cache embedding opsional
 
+## Hindsight (Lapisan 4)
+
+Hindsight menyimpan **pengalaman** (`hindsight_experiences`) dan **pembelajaran**
+(`hindsight_learnings`) agen, lalu mencarinya secara semantik sebagai *advice*.
+Backend: SQLite `data/hindsight.db` + `sqlite-vec` (dimensi mengikuti
+`OLLAMA_EMBEDDING_DIMENSION`, default 768; tabel vec legacy dimensi lain otomatis
+di-rebuild + backfill saat `ensure_db()`).
+
+| Tool | Fungsi |
+|------|--------|
+| `hindsight_store_experience` | Simpan pengalaman (`task_description`, `action_taken`, `outcome`, `success`) |
+| `hindsight_reflect_and_learn` | Turunkan lesson + advice dari sebuah experience |
+| `hindsight_search_advice` | Cari advice relevan untuk task baru (vector search) |
+
+Integrasi otomatis: `servers/octofs/hindsight.py` dipakai oleh `octofs_edit` dan
+`octofs_patch` (server MCP maupun wrapper smolagents orchestrator) untuk retain
+experience; kegagalan otomatis di-reflect menjadi advice. Lihat `OCTOFS.md`.
+
 ## Contoh Penggunaan
 
 ```python

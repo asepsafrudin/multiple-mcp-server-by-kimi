@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "default_agent": "default",
+  "agents": {
+    "default": {
+      "read_only": false,
+      "allow": ["*"],
+      "deny": [],
+      "require_force": [],
+      "redact_audit_fields": ["password", "token", "secret", "api_key", "content", "body"]
+    },
+    "readonly-agent": {
+      "read_only": true,
+      "allow": [
+        "fs tree",
+        "fs read",
+        "fs search",
+        "fs find",
+        "fs git",
+        "memory recall",
+        "memory search",
+        "memory stats",
+        "hindsight advice",
+        "knowledge search",
+        "knowledge stats",
+        "skill recall",
+        "skill list",
+        "skill load",
+        "skill retrieve",
+        "sys info",
+        "sys env",
+        "sys hash",
+        "sys validate",
+        "sys sanitize",
+        "net check",
+        "net fetch",
+        "doc extract",
+        "doc render",
+        "doctor"
+      ],
+      "deny": ["bridge *"],
+      "require_force": [],
+      "redact_audit_fields": ["password", "token", "secret", "api_key", "content", "body"]
+    },
+    "safe-agent": {
+      "read_only": false,
+      "allow": ["*"],
+      "deny": ["bridge *"],
+      "require_force": [
+        "fs write",
+        "fs edit",
+        "fs patch",
+        "memory forget",
+        "memory update",
+        "memory quantize",
+        "memory evaluate",
+        "memory extract-store",
+        "hindsight store",
+        "hindsight reflect",
+        "knowledge index",
+        "knowledge reindex",
+        "knowledge forget",
+        "skill register",
+        "skill update",
+        "skill delete",
+        "skill load-registry"
+      ],
+      "redact_audit_fields": ["password", "token", "secret", "api_key", "content", "body"]
+    }
+  }
+}

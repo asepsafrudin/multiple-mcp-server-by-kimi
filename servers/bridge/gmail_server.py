@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 
 from fastmcp import FastMCP
 
+from shared.cli_bridge import register_cli_bridge
 from shared.config import get_settings
 from shared.logging import configure_logging, get_logger
 
@@ -99,7 +100,21 @@ async def gmail_get_message(message_id: str) -> dict:
         return {"status": "error", "error": str(exc)}
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "gmail_list_messages": gmail_list_messages,
+        "gmail_send_message": gmail_send_message,
+        "gmail_get_message": gmail_get_message,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

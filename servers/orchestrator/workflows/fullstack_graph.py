@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from dataclasses import dataclass, field
 from typing import Literal
@@ -32,43 +33,92 @@ class FullstackAgenticWorkflow:
     Protects against Context Bloat, infinite loops, and RAG Poisoning.
     """
 
-    def __init__(self, ui_mode: bool = False):
+    def __init__(self, ui_mode: bool = False) -> None:
         self.ui_mode = ui_mode
-        self.hitl_event = None
-        self.hitl_decision = None
-        self.hitl_feedback = None
+        self.hitl_event: asyncio.Event | None = None
+        self.hitl_decision: str | None = None
+        self.hitl_feedback: str | None = None
         if self.ui_mode:
-            import asyncio
-
             self.hitl_event = asyncio.Event()
+        self.latest_state: WorkflowState | None = None
 
     async def run_architect_phase(self, state: WorkflowState) -> WorkflowState:
         logger.info("Executing Architect Phase (RAG Retrieval & Planning)")
-        # 1. TODO: Call knowledge:search to get stack documentation
-        # 2. TODO: Generate technical blueprint
-        # 3. TODO: SemIf Validation Gate (Mitigasi RAG Poisoning)
+        from servers.orchestrator.workflows.fullstack_agents import (
+            create_architect_agent,
+            semif_validation_gate,
+        )
 
-        # Summarize output and move to BACKEND
-        state.context_summaries.append("Blueprint created: Tech Stack includes React and FastAPI.")
-        state.current_phase = "BACKEND"
+        agent = create_architect_agent()
+        # Ensure we run this async if needed. smolagents run() is synchronous.
+        loop = asyncio.get_running_loop()
+        try:
+            # We pass the state to the agent
+            blueprint = await loop.run_in_executor(
+                None, agent.run, f"Tugas: {state.task_description}"
+            )
+            blueprint_str = str(blueprint)
+
+            # SemIf Validation Gate (Mitigasi RAG Poisoning)
+            is_valid = await semif_validation_gate(blueprint_str)
+            if not is_valid:
+                state.recent_errors.append(
+                    "Architect blueprint failed validation gate (Poisoning Detected)."
+                )
+                state.current_phase = "DONE"
+                return state
+
+            state.context_summaries.append(f"Blueprint created: {blueprint_str[:200]}...")
+            # We can store the full blueprint in context or state
+            state.task_description += f"\n\nBLUEPRINT:\n{blueprint_str}"
+            state.current_phase = "BACKEND"
+        except Exception as exc:  # noqa: BLE001
+            logger.error(f"Error in Architect Phase: {exc}")
+            state.recent_errors.append(f"Architect Phase Error: {exc}")
+            state.current_phase = "DONE"
+
         return state
 
     async def run_backend_phase(self, state: WorkflowState) -> WorkflowState:
         logger.info("Executing Backend Phase (Logic & API)")
-        # 1. TODO: Call skill:recall for backend boilerplate
-        # 2. TODO: Use core:filesystem to write code
+        from servers.orchestrator.workflows.fullstack_agents import create_backend_agent
 
-        state.context_summaries.append("Backend logic implemented at src/api.")
-        state.current_phase = "FRONTEND"
+        agent = create_backend_agent()
+        loop = asyncio.get_running_loop()
+        try:
+            result = await loop.run_in_executor(
+                None,
+                agent.run,
+                f"Ikuti blueprint ini dan kerjakan bagian backend:\n{state.task_description}",
+            )
+            state.context_summaries.append(f"Backend logic implemented: {str(result)[:200]}...")
+            state.current_phase = "FRONTEND"
+        except Exception as exc:  # noqa: BLE001
+            logger.error(f"Error in Backend Phase: {exc}")
+            state.recent_errors.append(f"Backend Phase Error: {exc}")
+            state.current_phase = "DONE"
+
         return state
 
     async def run_frontend_phase(self, state: WorkflowState) -> WorkflowState:
         logger.info("Executing Frontend Phase (UI Components)")
-        # 1. TODO: Call core:filesystem to write components
-        # 2. TODO: Use document:view for UI specs OCR
+        from servers.orchestrator.workflows.fullstack_agents import create_frontend_agent
 
-        state.context_summaries.append("Frontend components implemented at src/web.")
-        state.current_phase = "QA"
+        agent = create_frontend_agent()
+        loop = asyncio.get_running_loop()
+        try:
+            result = await loop.run_in_executor(
+                None,
+                agent.run,
+                f"Ikuti blueprint ini dan kerjakan bagian frontend:\n{state.task_description}",
+            )
+            state.context_summaries.append(f"Frontend logic implemented: {str(result)[:200]}...")
+            state.current_phase = "QA"
+        except Exception as exc:  # noqa: BLE001
+            logger.error(f"Error in Frontend Phase: {exc}")
+            state.recent_errors.append(f"Frontend Phase Error: {exc}")
+            state.current_phase = "DONE"
+
         return state
 
     async def run_qa_phase(
@@ -82,17 +132,25 @@ class FullstackAgenticWorkflow:
 
         if is_success:
             logger.info("QA Passed. Logging success to Hindsight Memory.")
-            # TODO: memory:store success metrics
+            from servers.orchestrator.workflows.fullstack_agents import create_qa_agent
+
+            agent = create_qa_agent()
+            loop = asyncio.get_running_loop()
+            try:
+                await loop.run_in_executor(
+                    None, agent.run, "Simpan success test_results ini ke memory."
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"Gagal menyimpan success test_results ke memory: {exc}")
             state.current_phase = "DONE"
         else:
             state.qa_retry_count += 1
             if state.qa_retry_count > state.max_retries:
                 logger.error("Circuit Breaker Tripped! Max retries reached.")
-                # TODO: memory:store failure metrics
                 state.current_phase = "DONE"  # Halt execution
             else:
                 logger.warning("QA failed. Routing back to BACKEND.")
-                state.recent_errors.append("Test failed: AssertionError in auth_router.")
+                state.recent_errors.append(f"Test failed output: {result.get('stdout', '')[:200]}")
                 state.current_phase = "BACKEND"
 
         return state
@@ -101,6 +159,8 @@ class FullstackAgenticWorkflow:
         logger.info("Executing HITL Approval Phase (Human-in-the-loop Gate)")
 
         if self.ui_mode:
+            if self.hitl_event is None:
+                raise RuntimeError("HITL event is not initialized")
             logger.info("Waiting for UI HITL Approval (Paused)...")
             self.hitl_event.clear()
             await self.hitl_event.wait()
@@ -136,14 +196,14 @@ class FullstackAgenticWorkflow:
         return state
 
     # Hooks for broadcasting
-    async def _broadcast_state(self, state: WorkflowState):
+    async def _broadcast_state(self, state: WorkflowState) -> None:
         if not self.ui_mode:
             return
         # A simple hook to let FastAPI know the state has updated
         # In actual prod, we might push to redis pubsub
         self.latest_state = state
 
-    async def execute(self, task_description: str):
+    async def execute(self, task_description: str) -> WorkflowState:
         state = WorkflowState(task_description=task_description)
 
         # Inisiasi Lifecycle Sandbox Persisten (Dibangun sekali per sesi)

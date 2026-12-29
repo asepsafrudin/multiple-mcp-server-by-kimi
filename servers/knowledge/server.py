@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 from fastmcp import FastMCP
 
 from servers.knowledge import engine, harvester
+from shared.cli_bridge import register_cli_bridge
 from shared.logging import configure_logging
 
 configure_logging()
@@ -75,7 +76,23 @@ async def knowledge_reindex(
     )
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "knowledge_index": knowledge_index,
+        "knowledge_search": knowledge_search,
+        "knowledge_stats": knowledge_stats,
+        "knowledge_forget_project": knowledge_forget_project,
+        "knowledge_reindex": knowledge_reindex,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

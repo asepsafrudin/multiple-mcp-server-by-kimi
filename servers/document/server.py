@@ -10,9 +10,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import fitz  # PyMuPDF
+import pymupdf as fitz  # PyMuPDF
 from fastmcp import FastMCP
 
+from shared.cli_bridge import register_cli_bridge
 from shared.logging import configure_logging, get_logger
 
 configure_logging()
@@ -34,6 +35,7 @@ def document_extract_text(file_path: str, start_page: int = 0, end_page: int = -
     if not path.exists():
         return {"status": "error", "error": f"File not found: {file_path}"}
 
+    doc = None
     try:
         doc = fitz.open(path)
         total_pages = len(doc)
@@ -54,11 +56,11 @@ def document_extract_text(file_path: str, start_page: int = 0, end_page: int = -
             "extracted_pages": end_page - start_page + 1,
             "text": full_text,
         }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.error("document_extract_text_failed", error=str(exc))
         return {"status": "error", "error": str(exc)}
     finally:
-        if "doc" in locals():
+        if doc is not None:
             doc.close()
 
 
@@ -72,6 +74,7 @@ def document_view_page(file_path: str, page_number: int, zoom: int = 2) -> dict:
     if not path.exists():
         return {"status": "error", "error": f"File not found: {file_path}"}
 
+    doc = None
     try:
         doc = fitz.open(path)
         total_pages = len(doc)
@@ -95,12 +98,21 @@ def document_view_page(file_path: str, page_number: int, zoom: int = 2) -> dict:
             "total_pages": total_pages,
             "image_data": f"data:image/png;base64,{b64_encoded}",
         }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.error("document_view_page_failed", error=str(exc))
         return {"status": "error", "error": str(exc)}
     finally:
-        if "doc" in locals():
+        if doc is not None:
             doc.close()
+
+
+register_cli_bridge(
+    mcp,
+    {
+        "document_extract_text": document_extract_text,
+        "document_view_page": document_view_page,
+    },
+)
 
 
 def main() -> None:

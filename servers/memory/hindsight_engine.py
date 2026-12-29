@@ -33,12 +33,17 @@ CREATE TABLE IF NOT EXISTS hindsight_learnings (
     created_at        TEXT NOT NULL,
     FOREIGN KEY(experience_id) REFERENCES hindsight_experiences(id) ON DELETE CASCADE
 );
+"""
 
+
+def _vec_schema_sql(dimension: int) -> str:
+    return f"""
 CREATE VIRTUAL TABLE IF NOT EXISTS hindsight_vec USING vec0(
     learning_id TEXT PRIMARY KEY,
-    embedding FLOAT[1536]
+    embedding FLOAT[{dimension}]
 );
 """
+
 
 _db = None
 
@@ -63,10 +68,65 @@ async def _connect():
     yield _db
 
 
+async def _backfill_vec(db: aiosqlite.Connection, dimension: int) -> None:
+    """(Re)build missing vector rows for existing learnings after a schema change."""
+    cur = await db.execute("SELECT learning_id FROM hindsight_vec")
+    existing = {row["learning_id"] for row in await cur.fetchall()}
+    cur = await db.execute("SELECT id, advice_for_future FROM hindsight_learnings")
+    rows = list(await cur.fetchall())
+    rebuilt = 0
+    for row in rows:
+        if row["id"] in existing:
+            continue
+        try:
+            embedding = await get_embedding(row["advice_for_future"])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "hindsight_backfill_embedding_failed",
+                learning_id=row["id"],
+                error=str(exc),
+            )
+            continue
+        if not embedding or len(embedding) != dimension:
+            logger.warning(
+                "hindsight_backfill_dimension_mismatch",
+                learning_id=row["id"],
+                got=len(embedding or []),
+                expected=dimension,
+            )
+            continue
+        await db.execute(
+            "INSERT INTO hindsight_vec (learning_id, embedding) VALUES (?, ?)",
+            (row["id"], sqlite_vec.serialize_float32(embedding)),
+        )
+        rebuilt += 1
+    await db.commit()
+    logger.info("hindsight_vec_checked", total_learnings=len(rows), backfilled=rebuilt)
+
+
 async def ensure_db():
+    dimension = get_settings().ollama_embedding_dimension
     async with _connect() as db:
         await db.executescript(_SCHEMA_SQL)
         await db.commit()
+
+        cur = await db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'hindsight_vec'"
+        )
+        row = await cur.fetchone()
+        existing_sql = row["sql"] if row and row["sql"] else None
+        normalized = (existing_sql or "").lower().replace(" ", "")
+        if existing_sql is None or f"float[{dimension}]" not in normalized:
+            if existing_sql is not None:
+                logger.warning(
+                    "hindsight_vec_rebuild",
+                    reason="embedding dimension changed",
+                    dimension=dimension,
+                )
+                await db.execute("DROP TABLE hindsight_vec")
+            await db.execute(_vec_schema_sql(dimension).strip())
+            await db.commit()
+            await _backfill_vec(db, dimension)
 
 
 async def store_experience(
@@ -120,7 +180,15 @@ async def reflect_and_learn(exp_id: str, lesson: str, advice: str) -> HindsightL
     if not exp:
         raise ValueError(f"Experience {exp_id} not found")
 
+    dimension = get_settings().ollama_embedding_dimension
     embedding = await get_embedding(advice)
+    if embedding and len(embedding) != dimension:
+        logger.warning(
+            "hindsight_embedding_dimension_mismatch",
+            expected=dimension,
+            got=len(embedding),
+        )
+        embedding = None
 
     learning = HindsightLearning(
         id=str(uuid.uuid4()),
@@ -158,7 +226,7 @@ async def search_advice(current_task: str, limit: int = 3) -> list[HindsightLear
     # fallback jika tak pake model embedding / get_embedding failed, we skip vector search
     try:
         query_emb = await get_embedding(current_task)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"Embedding failed. Cannot perform hindsight search: {e}")
         return []
 

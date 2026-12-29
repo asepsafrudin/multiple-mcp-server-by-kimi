@@ -55,6 +55,11 @@ await audit_log(
 )
 ```
 
+Dari sisi Python, helper `shared.security.audit_log()` menulis format JSONL yang sama ke
+`<MCP_ROOT>/logs/audit.log` (mirror `rust/mcp-core/src/audit.rs`). Server `octofs`
+memakai helper ini untuk mencatat semua mutasi (`octofs_write`, `octofs_edit`,
+`octofs_patch`), baik sukses maupun gagal.
+
 ## Git & Secrets
 
 - `.env` dan `config/credentials/` sudah di-gitignore.

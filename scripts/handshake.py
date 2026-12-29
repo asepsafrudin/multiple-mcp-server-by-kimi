@@ -80,8 +80,8 @@ async def report(session: ClientSession, result) -> None:
     print(f"serverInfo      : {info}")
     print(f"capabilities    : {caps}")
 
-    tools = await session.list_tools()
-    items = tools.tools if hasattr(tools, "tools") else tools
+    result_tools = await session.list_tools()
+    items = result_tools.tools
     print("-" * 62)
     print(f"Exposed tools ({len(items)}):")
     for tool in items:
@@ -100,8 +100,8 @@ async def _amain() -> int:
     )
     parser.add_argument(
         "--module",
-        default="servers.core.server",
-        help="Python module to spawn for stdio transport (default: servers.core.server).",
+        default="servers.memory.server",
+        help="Python module to spawn for stdio transport (default: servers.memory.server).",
     )
     parser.add_argument(
         "--args",

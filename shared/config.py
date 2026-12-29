@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     allowed_directories: list[str] = ["/home/aseps/MCP", "/home/aseps/Workspace", "/tmp"]
     max_file_size_mb: int = 10
+    octofs_git_timeout_seconds: int = 15
+    octofs_hindsight_enabled: bool = True
+    octofs_hindsight_timeout_seconds: float = 5.0
 
     # PostgreSQL + pgvector
     db_url: str = ""
@@ -45,8 +48,9 @@ class Settings(BaseSettings):
     ollama_embedding_dimension: int = 768
     ollama_chat_model: str = "llama3.2"
 
-    # Rust filesystem bridge
-    rust_fs_binary: Path = Path("/home/aseps/MCP/bin/rust-mcp-filesystem")
+    # Rust filesystem server (octofs/core/all/compat toolsets; binary yatim
+    # rust-mcp-filesystem dipensiunkan di Phase 4, lihat docs/plan_rust_fs_mcp.md)
+    rust_fs_binary: Path = Path("/home/aseps/MCP/bin/rust-fs-mcp")
 
     # Optional integrations
     gmail_credentials_path: Path | None = None

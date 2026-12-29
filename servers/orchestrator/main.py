@@ -25,6 +25,27 @@ from urllib.parse import urlparse
 
 DEFAULT_BASE_URL = "http://localhost:11434/v1"
 
+# MCP Suite endpoints consumed by the MAF Orchestrator (Lapisan 1 -> Lapisan 5).
+# Keep in sync with scripts/start-all.sh.
+MCP_SERVER_ENDPOINTS: tuple[tuple[str, str], ...] = (
+    ("memory", "http://127.0.0.1:8001/sse"),
+    ("knowledge", "http://127.0.0.1:8002/sse"),
+    ("skills", "http://127.0.0.1:8003/sse"),
+    ("bridge_gmail", "http://127.0.0.1:8004/sse"),
+    ("bridge_telegram", "http://127.0.0.1:8005/sse"),
+    ("bridge_gemini", "http://127.0.0.1:8006/sse"),
+    ("bridge_vision", "http://127.0.0.1:8007/sse"),
+    ("bridge_mikrotik", "http://127.0.0.1:8008/sse"),
+    ("octofs", "http://127.0.0.1:8010/mcp"),
+    # Lapisan Keputusan (SemIf / JEV-CPU) berjalan di CPU
+    ("semif_decision", "http://127.0.0.1:8080/mcp"),
+)
+
+
+def build_mcp_tools() -> list[object]:
+    """Instantiate one MAF MCP tool per endpoint in MCP_SERVER_ENDPOINTS."""
+    return [MCPStreamableHTTPTool(name=name, url=url) for name, url in MCP_SERVER_ENDPOINTS]
+
 
 def _maybe_mock_dependencies() -> tuple[type, type, type]:
     """Return (Agent, MCPStreamableHTTPTool, OpenAIChatClient) — either real or legacy mock.
@@ -153,10 +174,11 @@ def preflight_check() -> None:
     base_url = _resolve_base_url()
 
     # If using Ollama locally, OPENAI_API_KEY is not strictly required.
-    if "localhost:11434" in base_url or "127.0.0.1:11434" in base_url:
+    if ("localhost:11434" in base_url or "127.0.0.1:11434" in base_url) and not os.environ.get(
+        "OPENAI_API_KEY"
+    ):
         # Local Ollama — API key may be any non-empty placeholder.
-        if not os.environ.get("OPENAI_API_KEY"):
-            os.environ["OPENAI_API_KEY"] = "ollama"
+        os.environ["OPENAI_API_KEY"] = "ollama"
 
     missing = [(k, desc) for k, desc in required.items() if not os.environ.get(k)]
     if missing:
@@ -179,18 +201,7 @@ async def run_maf_server() -> None:
 
     # Inisialisasi Tools untuk connect ke server eksisting (SSE)
     # Server kita jalan di port tersebut sesuai skema
-    tools = [
-        MCPStreamableHTTPTool(name="memory", url="http://127.0.0.1:8001/sse"),
-        MCPStreamableHTTPTool(name="knowledge", url="http://127.0.0.1:8002/sse"),
-        MCPStreamableHTTPTool(name="skills", url="http://127.0.0.1:8003/sse"),
-        MCPStreamableHTTPTool(name="bridge_gmail", url="http://127.0.0.1:8004/sse"),
-        MCPStreamableHTTPTool(name="bridge_telegram", url="http://127.0.0.1:8005/sse"),
-        MCPStreamableHTTPTool(name="bridge_gemini", url="http://127.0.0.1:8006/sse"),
-        MCPStreamableHTTPTool(name="bridge_vision", url="http://127.0.0.1:8007/sse"),
-        MCPStreamableHTTPTool(name="bridge_mikrotik", url="http://127.0.0.1:8008/sse"),
-        # Lapisan Keputusan (SemIf / JEV-CPU) berjalan di CPU
-        MCPStreamableHTTPTool(name="semif_decision", url="http://127.0.0.1:8080/mcp"),
-    ]
+    tools = build_mcp_tools()
 
     # Inisiasi MAF Agent (Lapisan 1: Orkestrasi)
     agent = Agent(
@@ -210,7 +221,11 @@ async def run_maf_server() -> None:
             "3. Execution: Delegasikan instruksi koding kepada `smolagents CodeAgent` murni "
             "via run_shell python atau serahkan pada e2b sandbox. Panduan cara koding dapat "
             "dibaca dari folder `skills/` (Hugging Face SKILL.md). Gunakan MCP Bridge untuk "
-            "kapabilitas eksternal (Mis. MikroTik)."
+            "kapabilitas eksternal (Mis. MikroTik).\n"
+            "4. File & Git: gunakan server 'octofs' (octofs_tree, octofs_read, octofs_write, "
+            "octofs_edit, octofs_patch, octofs_search, octofs_find, octofs_git) untuk operasi "
+            "file yang sandboxed ke ALLOWED_DIRECTORIES dan teraudit. Panduan: "
+            "skills/octofs_coding_agent/SKILL.md atau skill_recall('octofs')."
         ),
         tools=tools,
     )

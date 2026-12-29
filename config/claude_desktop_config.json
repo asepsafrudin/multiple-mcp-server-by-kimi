@@ -1,11 +1,11 @@
 {
   "mcpServers": {
-    "mcp-core-server": {
-      "command": "/home/aseps/MCP/.venv/bin/python",
-      "args": ["-m", "servers.core.server"],
+    "aseps-core": {
+      "command": "/home/aseps/MCP/bin/mcp-core-rs",
+      "args": [],
       "env": {
         "MCP_ROOT": "/home/aseps/MCP",
-        "LOG_LEVEL": "INFO"
+        "ALLOWED_DIRECTORIES": "[\"/home/aseps/MCP\",\"/home/aseps/Workspace\",\"/tmp\"]"
       }
     },
     "mcp-memory-server": {
@@ -68,6 +68,14 @@
       "args": ["-m", "servers.bridge.mikrotik_server"],
       "env": {
         "MCP_ROOT": "/home/aseps/MCP"
+      }
+    },
+    "mcp-octofs-server": {
+      "command": "/home/aseps/MCP/bin/rust-fs-mcp",
+      "args": ["--toolset", "octofs"],
+      "env": {
+        "MCP_ROOT": "/home/aseps/MCP",
+        "ALLOWED_DIRECTORIES": "[\"/home/aseps/MCP\",\"/home/aseps/Workspace\",\"/tmp\"]"
       }
     }
   }

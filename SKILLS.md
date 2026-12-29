@@ -20,7 +20,7 @@ MCP Skills Server menyimpan **procedural memory**: reusable prompt patterns, wor
 | `skill_load` | Load skill by name |
 | `skill_update` | Update field skill |
 | `skill_delete` | Hapus skill |
-| `skill_load_registry` | Bulk load dari folder YAML/JSON |
+| `skill_load_registry` | Bulk load dari folder `skills/` (SKILL.md + YAML/JSON) |
 
 ## Backend
 
@@ -30,7 +30,20 @@ MCP Skills Server menyimpan **procedural memory**: reusable prompt patterns, wor
 
 ## Format Disk Registry
 
-Buat file YAML/JSON di `skills/registry/`:
+`skill_load_registry()` tanpa argumen memindai seluruh `skills/` dan mendukung dua format
+sekaligus:
+
+1. **Hugging Face Agent Skill** — `skills/<nama>/SKILL.md` (frontmatter YAML + body markdown).
+   `name` dan `description` wajib di frontmatter; body menjadi `prompt_template`. Field
+   opsional yang dikenali: `namespace`, `category`, `triggers`, `tools_required` (atau
+   `allowed-tools`), `examples`, `version`, `prompt_template`.
+2. **Registry YAML/JSON** — `skills/registry/*.yaml|*.json` (satu skill atau list).
+
+Jika `(namespace, name)` yang sama ada di keduanya, entri YAML/JSON eksplisit menang
+(karena biasanya membawa metadata lebih lengkap seperti `triggers`/`tools_required`).
+SKILL.md tanpa frontmatter valid atau tanpa field wajib akan dilewati dengan log warning.
+
+Contoh `skills/registry/`:
 
 ```yaml
 name: python-refactor

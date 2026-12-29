@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_project   ON knowledge_chunks(project);
 CREATE INDEX IF NOT EXISTS idx_knowledge_file_path ON knowledge_chunks(file_path);
 CREATE INDEX IF NOT EXISTS idx_knowledge_file_hash ON knowledge_chunks(file_hash);
 CREATE INDEX IF NOT EXISTS idx_knowledge_fts ON knowledge_chunks USING GIN (fts_vector);
+CREATE INDEX IF NOT EXISTS idx_knowledge_embedding  ON knowledge_chunks USING hnsw (embedding vector_l2_ops);
 """
 
 async def ensure_knowledge_tables() -> None:

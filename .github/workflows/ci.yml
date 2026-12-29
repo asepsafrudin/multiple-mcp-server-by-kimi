@@ -78,6 +78,100 @@ jobs:
         run: |
           mypy shared servers --ignore-missing-imports || echo "mypy advisory - non-blocking"
 
+  rust:
+    name: rust (${{ matrix.crate }}) (fmt + clippy + test)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crate: rust/mcp-core
+            binary: mcp-core-rs
+          - crate: rust/fs-mcp
+            binary: rust-fs-mcp
+          - crate: rust/cli-anything
+            binary: cli-anything
+    defaults:
+      run:
+        working-directory: ${{ matrix.crate }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.crate }}
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy (deny warnings)
+        run: cargo clippy -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binary }}
+          path: ${{ matrix.crate }}/target/release/${{ matrix.binary }}
+
+  cli-contract:
+    name: cli-anything contract (CLI vs MCP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/mcp-core
+            rust/fs-mcp
+            rust/cli-anything
+
+      - name: Build release binaries
+        run: |
+          cargo build --release --locked --manifest-path rust/mcp-core/Cargo.toml
+          cargo build --release --locked --manifest-path rust/fs-mcp/Cargo.toml
+          cargo build --release --locked --manifest-path rust/cli-anything/Cargo.toml
+
+      - name: Install binaries into bin/
+        run: |
+          mkdir -p bin
+          cp rust/mcp-core/target/release/mcp-core-rs bin/mcp-core-rs
+          cp rust/fs-mcp/target/release/rust-fs-mcp bin/rust-fs-mcp
+          cp rust/cli-anything/target/release/cli-anything bin/cli-anything
+          chmod +x bin/mcp-core-rs bin/rust-fs-mcp bin/cli-anything
+
+      - name: Run CLI contract test
+        run: python tests/contract_cli_anything.py
+
   build:
     name: build sanity
     runs-on: ubuntu-latest
@@ -105,7 +199,6 @@ jobs:
           import importlib.metadata as m
 
           expected = {
-              "mcp-core-server",
               "mcp-memory-server",
               "mcp-knowledge-server",
               "mcp-skills-server",
@@ -117,6 +210,7 @@ jobs:
               "mcp-orchestrator",
               "mcp-decision-server",
               "mcp-document-server",
+              "mcp-octofs-server",
           }
           got = {
               e.name

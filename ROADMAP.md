@@ -39,6 +39,14 @@ Berdasarkan eksperimen kasus bisnis nyata dan pengembangan iteratif, arsitektur 
 - [x] **Ambiguity Resolution Triage (HITL-Enhanced):** Menjadikan *UI Dashboard* sebagai sarana persetujuan (Visual HITL Approval Gate) dan intervensi manusia *(Interactive Steering)* secara *real-time*.
 - [x] **Seamless Knowledge Harvesting:** Mengotomatiskan injeksi `servers/document` (pengganti OCR cloud) di awal gerbang masuk *Orchestrator* untuk merender dan mengekstrak dokumen PDF.
 
+## Phase 6 — Office Agentic Pipeline (DOCX/XLSX/PPTX) ⏳ Direncanakan
+Berdasarkan riset `docs/riset_agentic_office.md` (kandidat: OfficeCLI, excel-mcp-server, anthropics/skills pattern, markitdown):
+- [ ] PRD & rencana implementasi (`tasks/prd_office_agentic.md`, `tasks/11_implement_office_agentic_pipeline.md`)
+- [ ] Infra konversi & render (markitdown + LibreOffice headless + pandoc + poppler) dengan validate-after-edit
+- [ ] MCP server office (read/write/edit 3 format, sandbox `shared/security.py`)
+- [ ] Agent Skills `skills/docx|xlsx|pptx` (HF Agent Skills, format sama dengan pakem repositori)
+- [ ] Integrasi harvester (Office → RAG) + workflow MAF e2e + UAT fidelity
+
 ## Catatan
 
 - Prinsip: agnostik agent, local-first, token-efficient, credential terpisah, modular.

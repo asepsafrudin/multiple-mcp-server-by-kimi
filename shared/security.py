@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -87,3 +90,34 @@ def validate_input(value: str, schema_type: str, max_length: int = 1000) -> dict
         return {"valid": False, "error": f"Length exceeds {max_length}"}
     ok = bool(_INPUT_PATTERNS[schema_type].match(value))
     return {"valid": ok, "error": None if ok else f"Does not match {schema_type}"}
+
+
+def audit_log(
+    action: str,
+    resource: str,
+    result: str = "success",
+    metadata: dict[str, Any] | None = None,
+    *,
+    mcp_root: str | Path | None = None,
+) -> str:
+    """Append a JSON line to ``<MCP_ROOT>/logs/audit.log`` and return its 8-hex id.
+
+    Mirrors ``rust/mcp-core/src/audit.rs`` so entries from Python and Rust servers
+    share one audit trail.
+    """
+    root = Path(mcp_root) if mcp_root is not None else get_settings().mcp_root
+    timestamp = datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    entry_id = hashlib.sha256(f"{action}:{resource}:{timestamp}".encode()).hexdigest()[:8]
+    entry = {
+        "id": entry_id,
+        "timestamp": timestamp,
+        "action": action,
+        "resource": resource,
+        "result": result,
+        "metadata": metadata or {},
+    }
+    log_dir = root / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    with (log_dir / "audit.log").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, default=str) + "\n")
+    return entry_id

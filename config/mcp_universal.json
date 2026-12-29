@@ -1,9 +1,12 @@
 {
   "mcpServers": {
     "aseps-core": {
-      "command": "/home/aseps/MCP/.venv/bin/mcp-core-server",
+      "command": "/home/aseps/MCP/bin/mcp-core-rs",
       "args": [],
-      "env": { "MCP_ROOT": "/home/aseps/MCP" }
+      "env": {
+        "MCP_ROOT": "/home/aseps/MCP",
+        "ALLOWED_DIRECTORIES": "[\"/home/aseps/MCP\",\"/home/aseps/Workspace\",\"/tmp\"]"
+      }
     },
     "aseps-memory": {
       "command": "/home/aseps/MCP/.venv/bin/mcp-memory-server",
@@ -29,6 +32,14 @@
       "command": "/home/aseps/MCP/.venv/bin/mcp-orchestrator",
       "args": [],
       "env": { "MCP_ROOT": "/home/aseps/MCP" }
+    },
+    "aseps-octofs": {
+      "command": "/home/aseps/MCP/bin/rust-fs-mcp",
+      "args": ["--toolset", "octofs"],
+      "env": {
+        "MCP_ROOT": "/home/aseps/MCP",
+        "ALLOWED_DIRECTORIES": "[\"/home/aseps/MCP\",\"/home/aseps/Workspace\",\"/tmp\"]"
+      }
     },
     "bridge-mikrotik": {
       "command": "/home/aseps/MCP/.venv/bin/mcp-mikrotik-bridge",

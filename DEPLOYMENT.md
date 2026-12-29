@@ -147,14 +147,17 @@ cp config/cline_mcp_settings.json ~/.cline/data/settings/cline_mcp_settings.json
 
 Pastikan path `/home/aseps/MCP/.venv/bin/python` sesuai dengan sistem Anda.
 
-### 2. Mode SSE untuk Remote/Testing
+### 2. Mode Background (SSE / Streamable HTTP) untuk Remote/Testing
 
 ```bash
 make start
 ```
 
+> Core dijalankan oleh binary Rust (`bin/mcp-core-rs`) dan menyajikan
+> **Streamable HTTP** (bukan SSE). Pastikan binary tersedia: `make install-rust`.
+
 Akses endpoint:
-- http://127.0.0.1:8000/sse — core
+- http://127.0.0.1:8000/mcp — core (Streamable HTTP, Rust)
 - http://127.0.0.1:8001/sse — memory
 - http://127.0.0.1:8002/sse — knowledge
 - http://127.0.0.1:8003/sse — skills
@@ -163,6 +166,9 @@ Akses endpoint:
 - http://127.0.0.1:8006/sse — gemini
 - http://127.0.0.1:8007/sse — vision
 - http://127.0.0.1:8008/sse — mikrotik
+- http://127.0.0.1:8009/sse — document
+- http://127.0.0.1:8010/mcp — octofs (bin/rust-fs-mcp --toolset octofs, streamable http)
+- http://127.0.0.1:8080/sse — decision
 
 ```bash
 make stop

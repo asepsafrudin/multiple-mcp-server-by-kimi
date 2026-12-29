@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -27,11 +28,12 @@ _TMPDIR = tempfile.mkdtemp(prefix="mcp-test-")
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _isolate_environment() -> None:
+def _isolate_environment() -> Generator[None, None, None]:
     """Redirect settings so tests use a throwaway data directory."""
     os.environ["MCP_ROOT"] = _TMPDIR
     os.environ["MEMORY_DB_PATH"] = str(Path(_TMPDIR) / "memory_v2.db")
     os.environ["KNOWLEDGE_DB_PATH"] = str(Path(_TMPDIR) / "knowledge_v2.db")
+    os.environ["HINDSIGHT_DB_PATH"] = str(Path(_TMPDIR) / "hindsight.db")
     # Restrict filesystem tests to the temp dir. pydantic-settings expects
     # complex types (list) to be JSON-encoded in the environment.
     os.environ["ALLOWED_DIRECTORIES"] = json.dumps([_TMPDIR])
@@ -42,7 +44,7 @@ def _isolate_environment() -> None:
     import importlib
 
     _config = importlib.import_module("shared.config")
-    _config._settings = None
+    _config._settings = None  # type: ignore[attr-defined]
     yield
 
 
@@ -55,9 +57,10 @@ def _get_engine_modules() -> list:
     """Return the SQLite engine modules that hold a module-level ``_db``."""
     from servers.knowledge import engine as knowledge_engine
     from servers.memory import engine as memory_engine
+    from servers.memory import hindsight_engine
     from servers.skills import engine as skills_engine
 
-    return [memory_engine, knowledge_engine, skills_engine]
+    return [memory_engine, knowledge_engine, skills_engine, hindsight_engine]
 
 
 # ---------------------------------------------------------------------------
@@ -98,14 +101,14 @@ def _mock_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine_state() -> None:
+def _reset_engine_state() -> Generator[None, None, None]:
     """Reset module-level DB singletons and delete DB files.
 
     The session-scoped temp dir is shared, so without deleting the SQLite files
     data would leak between tests. Removing the files gives each test a clean DB.
     """
     tmp = Path(_TMPDIR)
-    for name in ("memory_v2.db", "knowledge_v2.db", "skills_v2.db"):
+    for name in ("memory_v2.db", "knowledge_v2.db", "skills_v2.db", "hindsight.db"):
         for suffix in ("", "-wal", "-shm"):
             f = tmp / f"{name}{suffix}"
             if f.exists():

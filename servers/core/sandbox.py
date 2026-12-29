@@ -15,20 +15,20 @@ class PersistentDockerSandbox:
     yang menjaga state (seperti node_modules & venv) selama satu lifecycle.
     """
 
-    def __init__(self, session_id: str, image: str = "node:20-bullseye"):
-        self.session_id = f"mcp_sandbox_{session_id}"
-        self.image = image
-        self.is_running = False
+    def __init__(self, session_id: str, image: str = "node:20-bullseye") -> None:
+        self.session_id: str = f"mcp_sandbox_{session_id}"
+        self.image: str = image
+        self.is_running: bool = False
 
         # Ambil whitelist cwd utama (workspace)
         try:
-            self.host_workspace = Path(get_settings().allowed_directories[0]).resolve()
+            self.host_workspace: Path = Path(get_settings().allowed_directories[0]).resolve()
         except IndexError:
             self.host_workspace = Path.cwd() / "workspace"
 
-        self.container_workspace = "/workspace"
+        self.container_workspace: str = "/workspace"
 
-    async def start(self):
+    async def start(self) -> None:
         """Memulai container di background agar state persisten."""
         if self.is_running:
             return
@@ -83,7 +83,7 @@ class PersistentDockerSandbox:
 
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             proc.kill()
             await proc.wait()
             return {"success": False, "error": f"Timeout {timeout}s"}
@@ -95,7 +95,7 @@ class PersistentDockerSandbox:
             "stderr": stderr.decode("utf-8", errors="replace"),
         }
 
-    async def stop(self):
+    async def stop(self) -> None:
         """Menghancurkan container setelah sesi agent selesai."""
         if not self.is_running:
             return

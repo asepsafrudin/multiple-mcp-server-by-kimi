@@ -35,6 +35,9 @@ build/
 .ruff_cache/
 .pytest_cache/
 
+# Rust build artifacts
+target/
+
 # Data & logs (runtime artifacts)
 data/
 logs/
@@ -59,6 +62,7 @@ Thumbs.db
 
 # Data outputs and hardcoded API responses
 *.json
+!config/cli_anything_policy.json
 *.txt
 reports/
 final_result.*

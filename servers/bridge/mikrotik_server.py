@@ -32,6 +32,7 @@ if str(ROOT) not in sys.path:
 import httpx
 from fastmcp import FastMCP
 
+from shared.cli_bridge import register_cli_bridge
 from shared.config import get_settings
 from shared.logging import configure_logging, get_logger
 
@@ -520,7 +521,26 @@ async def mikrotik_export_config(
         return {"status": "error", "error": str(exc)}
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "mikrotik_run_rest": mikrotik_run_rest,
+        "mikrotik_get_identity": mikrotik_get_identity,
+        "mikrotik_get_system_resource": mikrotik_get_system_resource,
+        "mikrotik_get_interfaces": mikrotik_get_interfaces,
+        "mikrotik_get_ip_addresses": mikrotik_get_ip_addresses,
+        "mikrotik_ping": mikrotik_ping,
+        "mikrotik_ssh_command": mikrotik_ssh_command,
+        "mikrotik_export_config": mikrotik_export_config,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp, default_port=8008)
+
+
+if __name__ == "__main__":
+    main()

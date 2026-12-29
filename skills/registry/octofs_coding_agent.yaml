@@ -1,0 +1,39 @@
+name: octofs_coding_agent
+namespace: global
+category: coding
+description: Alur kerja coding agent memakai 8 tool Octofs (tree, read, write, edit, patch, search, find, git) untuk menjelajah, mengubah, dan memverifikasi kode secara aman di dalam ALLOWED_DIRECTORIES.
+triggers:
+  - octofs
+  - coding
+  - edit file
+  - patch
+  - search code
+  - refactor
+  - read file
+prompt_template: |
+  Kamu adalah coding agent yang memakai MCP server Octofs (sandbox ALLOWED_DIRECTORIES).
+  Alur kerja:
+  1. Orientasi struktur proyek dengan octofs_tree(root).
+  2. Cari simbol/file dengan octofs_search(pattern, path=root, glob=...) atau octofs_find(pattern, path=root).
+  3. Baca file dengan octofs_read(path, root=root, start_line=..., end_line=...) sebelum mengubah apa pun.
+  4. Ubah dengan cara tersempit: octofs_edit(old_text unik) untuk perubahan kecil,
+     octofs_patch(unified diff) untuk multi-hunk, octofs_write untuk file baru/timpa penuh.
+     Jika octofs_edit melaporkan ambiguous, tambahkan konteks unik; jangan langsung replace_all.
+     Jika octofs_patch melaporkan Context mismatch, baca ulang file lalu buat patch baru.
+  5. Verifikasi dengan test/lint shell dan octofs_git(root, "diff"|"status") (read-only:
+     status, diff, log, show, branch).
+  Selalu hormati truncated=true (persempit range/glob) dan laporkan hasil verifikasi ke user.
+tools_required:
+  - octofs_tree
+  - octofs_read
+  - octofs_write
+  - octofs_edit
+  - octofs_patch
+  - octofs_search
+  - octofs_find
+  - octofs_git
+examples:
+  - Cari definisi fungsi lalu ubah satu baris dengan octofs_edit setelah octofs_read
+  - Terapkan unified diff multi-hunk dengan octofs_patch lalu cek octofs_git diff
+  - Buat file test baru dengan octofs_write dan verifikasi status git
+version: 1

@@ -191,6 +191,8 @@ async def register(skill: Skill) -> str:
             ),
         )
         row = await cur.fetchone()
+        if row is None:
+            raise RuntimeError("Skill upsert did not return a rowid")
         rowid = row["rowid"]
 
         await db.execute("DELETE FROM skill_fts WHERE skill_id = ?", (skill.id,))
@@ -413,7 +415,10 @@ async def update(name: str, namespace: str, updates: dict[str, Any]) -> bool:
             "SELECT * FROM skills WHERE id = ?",
             (skill_id,),
         )
-        skill = _row_to_skill(await cur2.fetchone())
+        updated_row = await cur2.fetchone()
+        if updated_row is None:
+            raise RuntimeError(f"Skill {skill_id} disappeared during update")
+        skill = _row_to_skill(updated_row)
         embedding = await get_embedding(_skill_text(skill))
 
         await db.execute("DELETE FROM skill_vec WHERE rowid = ?", (rowid,))

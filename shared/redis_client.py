@@ -6,20 +6,35 @@ import logging
 from typing import Any
 
 import redis.asyncio as redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from shared.config import get_settings
 
 logger = logging.getLogger("mcp.shared.redis")
 
+# Redis is an optional cache/working-memory backend. When it is down, helpers
+# must fail fast so callers (e.g. embedding cache) fall back to Ollama instead
+# of blocking for minutes on redis-py's default retry/backoff.
+_REDIS_CONNECT_TIMEOUT_SECONDS = 0.5
+_REDIS_SOCKET_TIMEOUT_SECONDS = 0.5
+
 _redis: redis.Redis | None = None
 
 
 async def get_redis() -> redis.Redis:
-    """Return the global async Redis client."""
+    """Return the global async Redis client (fast-fail when Redis is down)."""
     global _redis
     if _redis is None:
         settings = get_settings()
-        _redis = redis.from_url(settings.redis_url, decode_responses=True)
+        _redis = redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=_REDIS_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=_REDIS_SOCKET_TIMEOUT_SECONDS,
+            retry=Retry(NoBackoff(), 0),
+            retry_on_timeout=False,
+        )
     return _redis
 
 

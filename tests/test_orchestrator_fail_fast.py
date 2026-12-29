@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -82,7 +83,7 @@ class TestDependencyImportFailFast:
 
         original_import = builtins.__import__
 
-        def mock_import(name: str, *args: object, **kwargs: object) -> object:
+        def mock_import(name: str, *args: Any, **kwargs: Any) -> Any:
             if name == "agent_framework" or name.startswith("agent_framework."):
                 raise ImportError(f"simulated missing {name}")
             return original_import(name, *args, **kwargs)
@@ -102,7 +103,7 @@ class TestDependencyImportFailFast:
 
         original_import = builtins.__import__
 
-        def mock_import(name: str, *args: object, **kwargs: object) -> object:
+        def mock_import(name: str, *args: Any, **kwargs: Any) -> Any:
             if name == "agent_framework" or name.startswith("agent_framework."):
                 raise ImportError(f"simulated missing {name}")
             return original_import(name, *args, **kwargs)
@@ -165,6 +166,7 @@ class TestCliIntegration:
             text=True,
             env=env,
             timeout=15,
+            check=False,
         )
 
         assert result.returncode != 0, f"expected failure, got 0. stderr={result.stderr!r}"

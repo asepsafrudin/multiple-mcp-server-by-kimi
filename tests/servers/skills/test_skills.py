@@ -123,3 +123,101 @@ def test_loader_skips_invalid(tmp_path: Path) -> None:
 
 def test_loader_empty_dir(tmp_path: Path) -> None:
     assert loader.load_skills_from_disk(tmp_path) == []
+
+
+def test_loader_parses_skill_md_frontmatter_and_body(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "demo_agent"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: demo_skill\n"
+        "description: Demo skill from SKILL.md\n"
+        "---\n\n"
+        "# Demo\n\nLangkah 1.\n",
+        encoding="utf-8",
+    )
+
+    skills = loader.load_skills_from_disk(tmp_path)
+
+    assert len(skills) == 1
+    skill = skills[0]
+    assert skill.name == "demo_skill"
+    assert skill.namespace == "global"
+    assert skill.category == "general"
+    assert "Langkah 1." in skill.prompt_template
+    assert skill.triggers == []
+
+
+def test_loader_skill_md_optional_frontmatter(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "tool_skill"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: allowed_tool_skill\n"
+        "description: With optional fields\n"
+        "namespace: coding\n"
+        "category: coding\n"
+        "triggers: [git, review]\n"
+        "allowed-tools: octofs_git, octofs_read\n"
+        'examples: ["check diff"]\n'
+        "version: 2\n"
+        "---\n"
+        "Body prompt.\n",
+        encoding="utf-8",
+    )
+
+    skill = loader.load_skills_from_disk(tmp_path)[0]
+
+    assert skill.namespace == "coding"
+    assert skill.category == "coding"
+    assert skill.triggers == ["git", "review"]
+    assert skill.tools_required == ["octofs_git", "octofs_read"]
+    assert skill.examples == ["check diff"]
+    assert skill.version == 2
+    assert skill.prompt_template == "Body prompt."
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "# No frontmatter\n",
+        "---\nname: broken\ndescription: unterminated\n",
+        "---\nname: missing-desc\n---\nbody\n",
+    ],
+)
+def test_loader_skips_invalid_skill_md(tmp_path: Path, content: str) -> None:
+    skill_dir = tmp_path / "bad"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
+    assert loader.load_skills_from_disk(tmp_path) == []
+
+
+def test_loader_explicit_registry_wins_over_skill_md(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "dup_agent"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: dup\ndescription: md desc\n---\nmd body\n", encoding="utf-8"
+    )
+    registry = tmp_path / "registry"
+    registry.mkdir()
+    (registry / "dup.yaml").write_text(
+        "name: dup\ndescription: yaml desc\nprompt_template: yaml body\ntriggers: [yaml]\n",
+        encoding="utf-8",
+    )
+
+    skills = loader.load_skills_from_disk(tmp_path)
+
+    assert len(skills) == 1
+    assert skills[0].description == "yaml desc"
+    assert skills[0].triggers == ["yaml"]
+
+
+def test_loader_loads_repo_skills_directory() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    skills = loader.load_skills_from_disk(repo_root / "skills")
+    by_name = {skill.name: skill for skill in skills}
+
+    assert "hello_world_system" in by_name
+    octofs_skill = by_name["octofs_coding_agent"]
+    assert len(octofs_skill.tools_required) == 8
+    assert "octofs_patch" in octofs_skill.tools_required

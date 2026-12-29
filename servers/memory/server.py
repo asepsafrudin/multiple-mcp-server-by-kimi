@@ -12,8 +12,11 @@ if str(ROOT) not in sys.path:
 from datetime import UTC
 
 from fastmcp import FastMCP
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from servers.memory import engine, hindsight_engine
+from shared.cli_bridge import register_cli_bridge
 from shared.logging import configure_logging
 from shared.models import MemoryEntry
 
@@ -26,6 +29,33 @@ mcp = FastMCP(
         "context, and patterns. Use memory_recall for semantic retrieval."
     ),
 )
+
+
+@mcp.custom_route("/hindsight/experience", methods=["POST"])
+async def hindsight_experience(request: Request) -> JSONResponse:
+    """HTTP hook for out-of-process servers (e.g. rust-fs-mcp) to retain
+    octofs edit/patch outcomes as Hindsight experiences.
+
+    Payload: {tool, path, root, result, action_taken}. Returns the same small
+    status dict as `servers.octofs.hindsight.retain_experience_async`.
+    """
+    try:
+        payload = await request.json()
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"status": "error", "error": f"invalid json: {exc}"}, status_code=400)
+    try:
+        from servers.octofs.hindsight import retain_experience_async
+
+        info = await retain_experience_async(
+            str(payload.get("tool", "")),
+            str(payload.get("path", "")),
+            payload.get("root"),
+            payload.get("result") or {},
+            action_taken=str(payload.get("action_taken", "")),
+        )
+        return JSONResponse(info)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"status": "error", "error": str(exc)}, status_code=500)
 
 
 @mcp.tool()
@@ -53,7 +83,7 @@ async def memory_store(
 
     expires_at = None
     if expires_in_days is not None:
-        expires_at = (datetime.now(UTC) + timedelta(days=expires_in_days)).isoformat()
+        expires_at = datetime.now(UTC) + timedelta(days=expires_in_days)
 
     entry = MemoryEntry(
         namespace=namespace,
@@ -71,6 +101,96 @@ async def memory_store(
     )
     memory_id = await engine.store(entry)
     return {"status": "stored", "id": memory_id, "category": category, "importance": importance}
+
+
+@mcp.tool()
+async def memory_extract_and_store(
+    namespace: str,
+    conversation_text: str,
+    category: str = "context",
+    project: str | None = None,
+) -> dict:
+    """
+    Mengimplementasikan arsitektur Agentic Memory populer (seperti Mem0):
+    Mengekstrak 'atomic facts' atau fakta-fakta spesifik dari percakapan kasar,
+    kemudian mendistribusikannya sebagai ingatan pgvector yang terpisah (granular).
+    """
+    import json
+    import os
+
+    import httpx
+
+    ollama_url = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+    model_name = os.environ.get("OLLAMA_CHAT_MODEL", "qwen2.5:0.5b")
+
+    prompt = f"""
+    Extract atomic, concise facts from the following transcript.
+    Format your response AS A STRICT JSON ARRAY of strings, containing only the concrete facts inferred.
+    Example: ["The user prefers React for frontend.", "The server uses PostgreSQL.", "User's name is John."]
+    
+    Transcript:
+    "{conversation_text}"
+    
+    JSON Array Output:
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                f"{ollama_url}/api/generate",
+                json={"model": model_name, "prompt": prompt, "stream": False, "format": "json"},
+            )
+            response.raise_for_status()
+            data = response.json()
+            facts = json.loads(data.get("response", "[]"))
+
+            if not isinstance(facts, list):
+                return {"status": "error", "message": "Result is not a list of facts"}
+
+            stored_ids = []
+            for fact in facts:
+                if isinstance(fact, str) and len(fact) > 5:
+                    # Agentic deduplication pattern (Mem0/LangGraph-style)
+                    # Recall existing memories to see if this fact already exists or contradicts
+                    existing_memories = await engine.recall(
+                        query=fact, namespace=namespace, limit=1
+                    )
+
+                    # If we find a very similar fact (vector distance likely < 1.0 depending on embedding)
+                    # We can choose to update/overwrite it instead of adding duplicate bloat
+                    is_duplicate = False
+                    if existing_memories:
+                        sim_entry = existing_memories[0]
+                        # We use simple string match or content overlap check for safety
+                        # (since exact Vector distance isn't exposed in the recall return dict safely)
+                        if fact.lower() in sim_entry.content.lower():
+                            is_duplicate = True
+                            stored_ids.append(sim_entry.id)
+                            # Extend significance by bumping importance or tags
+                            if "consolidated" not in sim_entry.tags:
+                                new_tags = sim_entry.tags + ["consolidated"]
+                                await engine.update(sim_entry.id, namespace, {"tags": new_tags})
+
+                    if not is_duplicate:
+                        entry = MemoryEntry(
+                            namespace=namespace,
+                            content=fact,
+                            summary=None,
+                            category=category,
+                            memory_type="semantic",
+                            validation_status="verified",
+                            source_task_id=None,
+                            tags=["extracted_fact"],
+                            importance=5,
+                            source="llm_extraction",
+                            project=project,
+                            expires_at=None,
+                        )
+                        mem_id = await engine.store(entry)
+                        stored_ids.append(mem_id)
+
+            return {"status": "success", "extracted_count": len(stored_ids), "fact_ids": stored_ids}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "message": str(exc)}
 
 
 @mcp.tool()
@@ -185,7 +305,7 @@ async def hindsight_reflect_and_learn(
             experience_id, lesson, advice_for_future
         )
         return {"status": "learned", "learning_id": learning.id}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         return {"status": "error", "message": str(e)}
 
 
@@ -204,7 +324,30 @@ async def hindsight_search_advice(current_task: str, limit: int = 3) -> list[dic
     ]
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "memory_store": memory_store,
+        "memory_extract_and_store": memory_extract_and_store,
+        "memory_recall": memory_recall,
+        "memory_search": memory_search,
+        "memory_forget": memory_forget,
+        "memory_update": memory_update,
+        "memory_quantize": memory_quantize,
+        "memory_evaluate": memory_evaluate,
+        "memory_stats": memory_stats,
+        "hindsight_store_experience": hindsight_store_experience,
+        "hindsight_reflect_and_learn": hindsight_reflect_and_learn,
+        "hindsight_search_advice": hindsight_search_advice,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

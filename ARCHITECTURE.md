@@ -49,9 +49,64 @@ Sistem ini berevolusi menggunakan penggabungan **Microsoft Agent Framework (MAF)
 
 ## Transport
 
-- **stdio** — default untuk integrasi editor lokal.
-- **sse** — digunakan oleh `scripts/start-all.sh` untuk menjalankan semua server di background.
-- **ws** — didukung oleh runner, belum diuji untuk production.
+- **stdio** — default untuk integrasi editor lokal (termasuk `rust/mcp-core`).
+- **Streamable HTTP** — dipakai server core versi Rust (`bin/mcp-core-rs`) di `scripts/start-all.sh` (endpoint `/mcp`).
+- **sse** — dipakai server Python lain di `scripts/start-all.sh`.
+- **ws** — didukung oleh runner Python, belum diuji untuk production.
+
+## Implementasi Rust (Core)
+
+Server core MCP kini diimplementasikan dalam Rust di `rust/mcp-core` (binary
+`bin/mcp-core-rs`) memakai SDK RMCP. Ia mengekspos 15 tool yang sama + facade
+`cli_anything` (total 16 tool) dan mendukung transport stdio + Streamable HTTP.
+Implementasi Python sebelumnya diarsipkan ke `archive/servers/core/`. Lihat
+`rust/mcp-core/README.md`.
+
+Server filesystem kedua, `rust/fs-mcp` (binary `bin/rust-fs-mcp`), menggabungkan
+banyak tool filesystem dalam satu binary dengan profil toolset: `octofs` (8 tool,
+pengganti layer MCP server octofs Python), `core` (9 tool; 6 di antaranya paritas
+dengan tool FS `mcp-core`), `all` (17 tool, default), dan `compat` (24 tool; nama
+& parameter mengikuti upstream `rust-mcp-filesystem` yang binernya sudah
+dipensiunkan). Transport: stdio dan Streamable HTTP (`/mcp`; saat toolset `all`
+juga `/mcp/octofs`, `/mcp/core`, dan `/mcp/compat`). Retain Hindsight untuk
+`octofs_edit`/`octofs_patch` memakai hook HTTP `POST /hindsight/experience` di
+memory server (`FS_MCP_HINDSIGHT_URL`). Lihat `rust/fs-mcp/README.md` dan
+`docs/plan_rust_fs_mcp.md`.
+
+## CLI Gateway (`cli-anything`)
+
+`rust/cli-anything` (binary `bin/cli-anything`) adalah gateway CLI untuk
+mengurangi beban konteks MCP: agent cukup memuat satu tool shell (atau satu
+facade `cli_anything`) dan menemukan perintah lewat `--help` / `list --json` /
+`describe <command> --json`.
+
+- `fs` — in-process engine `rust-fs-mcp` (sandbox, audit, paritas `octofs_*`).
+- `sys`/`net` — in-process `mcp-core-rs`.
+- `memory`/`hindsight`/`knowledge`/`skill`/`bridge`/`doc` — HTTP ke server Python
+  lewat bridge `POST /cli/call` (`shared/cli_bridge.py`).
+- `doctor` — cek konektivitas 9 backend.
+- Facade MCP 1-tool `cli_anything(namespace, operation, arguments)` di
+  `mcp-core-rs` memanggil CLI dengan argumen terstruktur (whitelist, tanpa shell).
+
+Evaluasi Phase 4 (`docs/eval_cli_anything_phase4.md`): 75 tool MCP = 9.337 token
+skema; CLI shell = 105 token + discovery; facade = 181 token + discovery;
+penghematan total ~81–82% pada 6 tugas dengan keberhasilan 6/6. Panduan agent:
+`skills/cli_anything/SKILL.md`.
+
+## Octofs (Coding Agent Tools)
+
+`servers/octofs` menyediakan 8 tool (`octofs_tree`, `octofs_read`, `octofs_write`,
+`octofs_edit`, `octofs_patch`, `octofs_search`, `octofs_find`, `octofs_git`) yang
+dituning untuk AI coding agent: nomor baris, edit substring unik, unified diff
+tervalidasi, pencarian regex ber-glob, dan git read-only. Semua path disandbox
+lewat `shared/security.py` (`SafePath`).
+
+Octofs dikonsumsi lapisan di atasnya: MAF Orchestrator (Lapisan 1) terhubung ke
+endpoint SSE `:8010` lewat `MCP_SERVER_ENDPOINTS`, sedangkan agen smolagents
+(Lapisan 3) di `servers/orchestrator/workflows/fullstack_agents.py` memakai wrapper
+`octofs_*` yang berbagi engine, sandbox, dan audit trail yang sama. Setiap
+`octofs_edit`/`octofs_patch` juga me-retain pengalaman ke Hindsight (Lapisan 4),
+dan kegagalannya otomatis di-reflect menjadi advice. Detail: `OCTOFS.md`.
 
 ## Data Flow
 

@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 from fastmcp import FastMCP
 
 from servers.skills import engine, loader
+from shared.cli_bridge import register_cli_bridge
 from shared.config import get_settings
 from shared.logging import configure_logging
 from shared.models import Skill
@@ -129,9 +130,9 @@ async def skill_delete(name: str, namespace: str = "global") -> dict:
 
 @mcp.tool()
 async def skill_load_registry(registry_dir: str | None = None) -> dict:
-    """Bulk-load skill definitions from a directory of YAML/JSON files."""
+    """Bulk-load skills from ``skills/`` (SKILL.md folders + YAML/JSON registry files)."""
     settings = get_settings()
-    path = Path(registry_dir) if registry_dir else settings.mcp_root / "skills" / "registry"
+    path = Path(registry_dir) if registry_dir else settings.mcp_root / "skills"
     skills = loader.load_skills_from_disk(path)
     registered = 0
     for skill in skills:
@@ -140,7 +141,25 @@ async def skill_load_registry(registry_dir: str | None = None) -> dict:
     return {"status": "loaded", "registry": str(path), "registered": registered}
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "skill_register": skill_register,
+        "skill_recall": skill_recall,
+        "skill_list": skill_list,
+        "skill_load": skill_load,
+        "skill_update": skill_update,
+        "skill_delete": skill_delete,
+        "skill_load_registry": skill_load_registry,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

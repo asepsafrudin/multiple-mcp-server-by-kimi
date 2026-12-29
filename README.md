@@ -10,10 +10,12 @@ Agnostik, modular MCP (Model Context Protocol) server suite untuk agent yang ber
 
 - **servers/orchestrator** — MAF (Master Agentic Framework) Orchestrator untuk routing dan manajemen eksekusi agent.
 - **servers/decision** — SemIf (JEV-CPU) Decision Layer untuk triage, risk assessment, dan decision routing.
-- **servers/core** — filesystem, shell, system, web, dan security tools (OMP Runtime).
+- **servers/core** — kini diarsipkan; tools filesystem/shell/system/web/security dipindahkan ke `rust/mcp-core` (Rust). Yang tersisa di `servers/core` hanya `sandbox` (Docker).
 - **servers/memory** — long-term memory (LTM) & **Hindsight Engine** dengan SQLite + sqlite-vec + FTS5 + Ollama embeddings.
 - **servers/knowledge** — workspace RAG: indexing file teks, chunking, hybrid semantic + keyword search.
 - **servers/document** — Document extraction, OCR vision text rendering, dan PDF processing.
+- **servers/octofs** — Octofs: 8 tool filesystem + git khusus AI coding agent (tree, read, write, edit, patch, search, find, git read-only).
+- **rust/cli-anything** — CLI gateway (`bin/cli-anything`) untuk menghemat konteks MCP: `fs`, `memory`, `hindsight`, `knowledge`, `skill`, `sys`, `net`, `bridge`, `doc`, `doctor`, discovery `list --json`/`describe`, plus facade MCP 1-tool `cli_anything` di `mcp-core-rs`.
 - **servers/skills** — procedural memory / skill registry dengan semantic recall.
 - **servers/bridge** — integrasi sistem eksternal: Gmail, Telegram, Gemini, Vision, MikroTik RouterOS (credential dari `.env`).
 - **shared/** — konfigurasi terpusat, embedding client, Redis cache, model, logging, security.
@@ -39,11 +41,11 @@ make install
 
 ## Menjalankan Server
 
-### Mode SSE (background, untuk testing/remote)
+### Mode background (SSE / Streamable HTTP, untuk testing/remote)
 
 ```bash
 make start
-# Akses endpoint: http://127.0.0.1:8000/sse (core), 8001 (memory), dst.
+# Core (Rust) di http://127.0.0.1:8000/mcp ; Octofs (Rust) di http://127.0.0.1:8010/mcp ; server lain di :8001..:8009/sse
 make stop
 ```
 
@@ -65,12 +67,15 @@ Salin konfigurasi yang sesuai ke editor Anda.
 ├── servers/
 │   ├── orchestrator/    # MAF Orchestrator (Tugas / Routing)
 │   ├── decision/        # SemIf (JEV-CPU) Decision layer
-│   ├── core/
+│   ├── core/            # sandbox (Docker); MCP tools pindah ke rust/mcp-core
 │   ├── memory/          # Memory (LTM) & Hindsight Engine
 │   ├── knowledge/
 │   ├── document/        # Document & PDF OCR extraction
+│   ├── octofs/          # Octofs: filesystem & git tools untuk AI coding agent
 │   ├── skills/
 │   └── bridge/
+├── rust/                # mcp-core-rs, fs-mcp, cli-anything (Rust)
+├── bin/                 # binary mcp-core-rs, rust-fs-mcp, cli-anything
 ├── shared/              # library bersama
 ├── scripts/             # start-all, stop-all, backup, OMP & vscode scripts
 ├── tasks/               # daftar tugas dan progress implementasi
@@ -90,6 +95,11 @@ make dev       # install editable
 make test      # jalankan pytest
 make lint      # ruff check
 make format    # ruff format & auto-fix
+make build-rust   # build binary Rust (release)
+make install-rust # build + salin ke bin/mcp-core-rs
+make build-cli-anything   # build binary cli-anything (release)
+make install-cli-anything # build + salin ke bin/cli-anything
+make contract-cli         # contract test CLI vs MCP (35 operasi fs + core/policy)
 make clean     # bersihkan cache
 make start     # start semua server SSE
 make stop      # stop semua server
@@ -109,6 +119,9 @@ GitHub Actions workflows aktif di repo ini:
 - [MEMORY.md](MEMORY.md) — konsep dan penggunaan memory
 - [KNOWLEDGE.md](KNOWLEDGE.md) — workspace RAG
 - [SKILLS.md](SKILLS.md) — skill registry / procedural memory
+- [OCTOFS.md](OCTOFS.md) — Octofs: MCP filesystem & git untuk AI coding agent
+- [docs/prd_cli_anything.md](docs/prd_cli_anything.md) — PRD CLI gateway `cli-anything`
+- [docs/eval_cli_anything_phase4.md](docs/eval_cli_anything_phase4.md) — evaluasi token MCP vs CLI vs facade
 - [SECURITY.md](SECURITY.md) — keamanan & credentials
 - [DEPLOYMENT.md](DEPLOYMENT.md) — deployment & editor integration
 - [ROADMAP.md](ROADMAP.md) — rencana pengembangan

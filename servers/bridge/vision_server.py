@@ -129,7 +129,11 @@ async def vision_ocr(image_path: str) -> dict:
             }
 
 
-if __name__ == "__main__":
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

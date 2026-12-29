@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 
 from fastmcp import FastMCP
 
+from shared.cli_bridge import register_cli_bridge
 from shared.config import get_settings
 from shared.logging import configure_logging, get_logger
 
@@ -73,7 +74,20 @@ async def telegram_get_updates(limit: int = 10) -> list[dict]:
         return [{"status": "error", "error": str(exc)}]
 
 
-if __name__ == "__main__":
+register_cli_bridge(
+    mcp,
+    {
+        "telegram_send_message": telegram_send_message,
+        "telegram_get_updates": telegram_get_updates,
+    },
+)
+
+
+def main() -> None:
     from shared.server_runner import run
 
     run(mcp)
+
+
+if __name__ == "__main__":
+    main()

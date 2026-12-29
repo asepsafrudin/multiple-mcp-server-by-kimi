@@ -16,6 +16,7 @@ dependencies = [
     "sqlite-vec>=0.1.9",
     "sqlalchemy[asyncio]>=2.0",
     "pgvector>=0.2.0",
+    "psutil>=5.9",
     "python-telegram-bot>=21.0",
     "google-auth>=2.0",
     "google-auth-httplib2>=0.2",
@@ -24,7 +25,7 @@ dependencies = [
     "pyyaml>=6.0",
     "asyncssh>=2.13",
     "agent-framework>=1.0.0",
-    "mcp>=1.3.0",
+    "mcp>=1.24,<2",  # fastmcp 3.x and agent-framework require mcp<2
     "smolagents>=1.0.0",
     "pymupdf>=1.24",
 ]
@@ -39,7 +40,6 @@ dev = [
 ]
 
 [project.scripts]
-mcp-core-server = "servers.core.server:main"
 mcp-memory-server = "servers.memory.server:main"
 mcp-knowledge-server = "servers.knowledge.server:main"
 mcp-skills-server = "servers.skills.server:main"
@@ -51,6 +51,7 @@ mcp-mikrotik-bridge = "servers.bridge.mikrotik_server:main"
 mcp-orchestrator = "servers.orchestrator.main:main"
 mcp-decision-server = "servers.decision.server:main"
 mcp-document-server = "servers.document.server:main"
+mcp-octofs-server = "servers.octofs.server:main"
 
 [tool.ruff]
 line-length = 100
