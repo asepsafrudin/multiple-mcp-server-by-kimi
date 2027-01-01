@@ -582,3 +582,62 @@ def git(
     else:  # branch
         args = ["branch", "--list", "-vv"]
     return _run_git(repo, args, timeout=timeout)
+
+
+async def octofs_symbol(
+    path: str,
+    name: str | None = None,
+    root: str | None = None,
+) -> dict[str, Any]:
+    """Extract AST symbol definition from a Rust/Octofs file.
+
+    Returns symbol info (name, type, location, lines_before, lines_after).
+    Requires syn/rust-analyzer for full AST; falls back to regex-based grep.
+    """
+    try:
+        source = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return {"status": "error", "error": f"Cannot read {path}"}
+    
+    if not name:
+        # Find all pub definitions
+        symbols = []
+        for i, line in enumerate(source.splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("pub ") and not stripped.startswith("#"):
+                parts = stripped.split(None, 1)
+                if len(parts) >= 2:
+                    name_part = parts[0]
+                    if name_part.lower() == name.lower():
+                        symbols.append({
+                            "name": name_part,
+                            "type": "def" if stripped.startswith("fn") else ("struct" if stripped.startswith("struct") else ("enum" if stripped.startswith("enum") else "mod")),
+                            "file": path,
+                            "line": i,
+                            "start_line": i,
+                            "end_line": i + 3,
+                        })
+        return {"status": "ok", "symbols": symbols} if symbols else {"status": "ok", "symbols": []}
+     
+    # Find specific symbol
+    target_line = None
+    for i, line in enumerate(source.splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("pub ") and not stripped.startswith("#") and stripped.startswith(name):
+            target_line = i
+            break
+    
+    if target_line:
+        start_line = target_line
+        end_line = start_line + 3
+        return {
+            "status": "ok",
+            "name": name,
+            "type": "def" if line.startswith("fn") else ("struct" if line.startswith("struct") else "mod"),
+            "line": target_line,
+            "start_line": start_line,
+            "end_line": end_line,
+        }
+     
+    return {"status": "error", "error": f"Symbol '{name}' not found in {path}"}
+

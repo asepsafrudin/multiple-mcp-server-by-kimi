@@ -995,6 +995,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rmcp",
+ "rust-common",
  "schemars",
  "serde",
  "serde_json",
@@ -1364,6 +1365,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-common"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "md-5",
+ "regex",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rust-fs-mcp"
 version = "0.1.0"
 dependencies = [
@@ -1376,6 +1389,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rmcp",
+ "rust-common",
  "schemars",
  "serde",
  "serde_json",

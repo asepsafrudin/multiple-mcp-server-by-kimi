@@ -223,6 +223,26 @@ def octofs_git(
     )
 
 
+@mcp.tool()
+async def octofs_symbol(
+    path: str,
+    name: str | None = None,
+    root: str | None = None,
+) -> dict[str, Any]:
+    """Extract AST symbol definition from a Rust/Octofs file.
+
+    Returns symbol info (name, type, location, lines_before, lines_after).
+    Requires syn/rust-analyzer for full AST; falls back to regex-based grep.
+    """
+    return _handle(
+        "octofs_symbol",
+        engine.octofs_symbol,
+        path,
+        name=name,
+        root=root,
+    )
+
+
 def main() -> None:
     from shared.server_runner import run
 

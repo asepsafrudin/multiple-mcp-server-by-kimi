@@ -874,6 +874,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rmcp",
+ "rust-common",
  "schemars",
  "serde",
  "serde_json",
@@ -1234,6 +1235,18 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.12",
+]
+
+[[package]]
+name = "rust-common"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "md-5",
+ "regex",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
