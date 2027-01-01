@@ -207,6 +207,11 @@ mod tests {
             mcp_root: dir.clone(),
             allowed_directories: vec![dir.clone()],
             max_file_size_bytes: 10 * 1024 * 1024,
+            git_timeout_seconds: 15,
+            read_only: false,
+            hindsight_url: None,
+            hindsight_enabled: false,
+            hindsight_timeout_seconds: 5.0,
         };
         (dir, config)
     }

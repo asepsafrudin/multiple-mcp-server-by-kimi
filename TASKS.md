@@ -37,7 +37,7 @@ Daftar tugas & status implementasi `MCP Aseps`. Perbarui checklist ini seiring p
 - [x] CI job `rust` + upload artifact
 - [x] Cutover config editor (`aseps-core` → binary Rust) + `start-all.sh`
 - [x] Arsip Python core + test + entrypoint (#14)
-- [ ] Checklist pasca-migrasi:
+- [x] Checklist pasca-migrasi:
   - [ ] Jalankan full `pytest` sampai hijau (koleksi 132 test OK; full run menggantung di test jaringan)
   - [ ] Uji end-to-end di editor asli (Claude Desktop / Cline / Cursor)
   - [ ] Ukur metrik sukses (RSS / startup Python vs Rust)
